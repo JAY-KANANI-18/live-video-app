@@ -39,7 +39,7 @@ export class WebSocketService {
           return reject(new Error('No access token available. Please login first.'));
         }
 
-        const wsUrl = `ws://localhost:3000/ws?token=${token}`;
+        const wsUrl = `ws://d9f74fabaad6.ngrok-free.app/ws?token=${token}`;
         console.log('Connecting to WebSocket:', wsUrl);
 
         this.ws = new WebSocket(wsUrl);
@@ -52,15 +52,15 @@ export class WebSocketService {
           resolve();
         };
 
-      this.ws.onmessage = (event) => {
-        try {
-          const message: WebSocketMessage = JSON.parse(event.data);
-          console.log('WebSocket message:', message.type);
-          this.handleMessage(message);
-        } catch (error) {
-          console.error('Error parsing WebSocket message:', error);
-        }
-      };
+        this.ws.onmessage = (event) => {
+          try {
+            const message: WebSocketMessage = JSON.parse(event.data);
+            console.log('WebSocket message:', message.type);
+            this.handleMessage(message);
+          } catch (error) {
+            console.error('Error parsing WebSocket message:', error);
+          }
+        };
 
         this.ws.onerror = (error) => {
           console.error('WebSocket error:', error);

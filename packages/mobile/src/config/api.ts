@@ -2,8 +2,8 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // API Base URL - Update this based on environment
-const API_BASE_URL = __DEV__ 
-  ? 'http://localhost:3000/api/v1'  // Development
+const API_BASE_URL = __DEV__
+  ? 'http://d9f74fabaad6.ngrok-free.app/api/v1'  // Development
   : 'https://your-production-api.com/api/v1';  // Production
 
 // Create axios instance

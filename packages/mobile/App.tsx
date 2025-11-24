@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, View, Text } from 'react-native';
 
 // Import screens
 import LoginScreen from './src/screens/auth/LoginScreen';
@@ -17,6 +17,9 @@ import SendGiftScreen from './src/screens/wallet/SendGiftScreen';
 import TransactionsScreen from './src/screens/wallet/TransactionsScreen';
 import ChatListScreen from './src/screens/chat/ChatListScreen';
 import ChatRoomScreen from './src/screens/chat/ChatRoomScreen';
+import VideoCallsScreen from './src/screens/video/VideoCallsScreen';
+import VideoCallRoomScreen from './src/screens/video/VideoCallRoomScreen';
+import StartCallScreen from './src/screens/video/StartCallScreen';
 
 // Import store
 import { useAuthStore } from './src/store/authStore';
@@ -42,19 +45,98 @@ function AuthStack() {
   );
 }
 
+// Bottom Tab Navigator
+function MainTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        tabBarActiveTintColor: '#3b82f6',
+        tabBarInactiveTintColor: '#6b7280',
+        tabBarStyle: {
+          paddingBottom: 8,
+          paddingTop: 8,
+          height: 60,
+        },
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: '600',
+        },
+      }}
+    >
+      <Tab.Screen 
+        name="ChatTab" 
+        component={ChatListScreen}
+        options={{
+          title: 'Messages',
+          tabBarLabel: 'Chat',
+          tabBarIcon: ({ color }) => (
+            <Text style={{ fontSize: 24 }}>💬</Text>
+          ),
+        }}
+      />
+      <Tab.Screen 
+        name="CallsTab" 
+        component={VideoCallsScreen}
+        options={{
+          title: 'Video Calls',
+          tabBarLabel: 'Calls',
+          tabBarIcon: ({ color }) => (
+            <Text style={{ fontSize: 24 }}>📹</Text>
+          ),
+        }}
+      />
+      <Tab.Screen 
+        name="ProfileTab" 
+        component={ProfileScreen}
+        options={{
+          title: 'Profile',
+          tabBarLabel: 'Profile',
+          tabBarIcon: ({ color }) => (
+            <Text style={{ fontSize: 24 }}>👤</Text>
+          ),
+        }}
+      />
+      <Tab.Screen 
+        name="WalletTab" 
+        component={WalletScreen}
+        options={{
+          title: 'Wallet',
+          tabBarLabel: 'Wallet',
+          tabBarIcon: ({ color }) => (
+            <Text style={{ fontSize: 24 }}>💎</Text>
+          ),
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
+
 // Main App Stack (After Login)
 function MainStack() {
   return (
     <Stack.Navigator>
       <Stack.Screen 
-        name="ProfileTab" 
-        component={ProfileScreen}
-        options={{ title: 'Profile' }}
+        name="MainTabs" 
+        component={MainTabs}
+        options={{ headerShown: false }}
       />
       <Stack.Screen 
-        name="Wallet" 
-        component={WalletScreen}
-        options={{ title: 'My Wallet' }}
+        name="ChatRoom" 
+        component={ChatRoomScreen}
+        options={{ headerShown: true }}
+      />
+      <Stack.Screen 
+        name="VideoCallRoom" 
+        component={VideoCallRoomScreen}
+        options={{ 
+          title: 'Video Call',
+          headerShown: false,
+        }}
+      />
+      <Stack.Screen 
+        name="StartCall" 
+        component={StartCallScreen}
+        options={{ title: 'Start Video Call' }}
       />
       <Stack.Screen 
         name="Topup" 
@@ -70,16 +152,6 @@ function MainStack() {
         name="Transactions" 
         component={TransactionsScreen}
         options={{ title: 'Transaction History' }}
-      />
-      <Stack.Screen 
-        name="ChatList" 
-        component={ChatListScreen}
-        options={{ title: 'Messages' }}
-      />
-      <Stack.Screen 
-        name="ChatRoom" 
-        component={ChatRoomScreen}
-        options={{ headerShown: true }}
       />
       <Stack.Screen 
         name="JoinAgency" 

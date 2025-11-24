@@ -4,6 +4,7 @@ import agencyRoutes from './agency';
 import walletRoutes from './wallet';
 import adminRoutes from './admin';
 import chatRoutes from './chat';
+import videoRoutes from './video';
 
 const router = Router();
 
@@ -19,10 +20,10 @@ router.get('/health', (req, res) => {
 // API v1 routes
 router.get('/v1/status', (req, res) => {
   res.json({
-    version: '1.2.0',
+    version: '1.4.0',
     status: 'active',
-    milestone: 'Milestone 2 - Wallet & Payments',
-    features: ['auth', 'agency', 'wallet', 'payments', 'admin'],
+    milestone: 'Milestone 4 - Video Calls',
+    features: ['auth', 'agency', 'wallet', 'payments', 'admin', 'chat', 'video'],
   });
 });
 
@@ -40,9 +41,11 @@ router.use('/v1/admin', adminRoutes);
 // Chat routes
 router.use('/v1/chat', chatRoutes);
 
+// Video call routes
+router.use('/v1/video', videoRoutes);
+
 // TODO: Add more route modules
 // router.use('/v1/users', userRoutes);
-// router.use('/v1/calls', callRoutes);
 // router.use('/v1/gifts', giftRoutes);
 
 export default router;

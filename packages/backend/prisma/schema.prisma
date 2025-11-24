@@ -144,35 +144,29 @@ model User {
   kycApprovedAt   DateTime?
   kycRejectedAt   DateTime?
   kycRejectionReason String?
-  
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
   lastLoginAt     DateTime?
   // Relations
   hostProfile     HostProfile?
   wallet          Wallet?
-  refreshTokens   RefreshToken[]
-  otpCodes        OTPCode[]
-  callsInitiated  Call[]             @relation("CallInitiator")
-  callsReceived   Call[]             @relation("CallReceiver")
-  callParticipants CallParticipant[]
-  
-  transactions    Transaction[]
-  paymentOrders   PaymentOrder[]
-  giftsGiven      Gift[]             @relation("GiftGiver")
-  giftsReceived   Gift[]             @relation("GiftReceiver")
-  
-  withdrawals     Withdrawal[]
-  
-  // Chat relations
-  roomsAsUser1    Room[]             @relation("RoomUser1")
-  roomsAsUser2    Room[]             @relation("RoomUser2")
-  messages        Message[]          @relation("MessageSender")
-  
-  @@index([email])
-  @@index([phoneNumber])
-  @@index([username])
-  @@index([agencyId])
+  callsMade           Call[]              @relation("CallCaller")
+  callsReceived       Call[]              @relation("CallReceiver")
+  sentGifts           Gift[]              @relation("GiftSender")
+  receivedGifts       Gift[]              @relation("GiftReceiver")
+  transactions        Transaction[]
+  sentMessages        Message[]
+  // agencyMembers       AgencyMember[]      // TODO: Implement agency member model
+  // agencyPendingInvites AgencyInvite[]     // TODO: Implement agency invite model
+  rooms1              Room[]              @relation("RoomUser1")
+  rooms2              Room[]              @relation("RoomUser2")
+  videoCalls          VideoCall[]
+  videoCallParticipants VideoCallParticipant[]
+  callMessages        CallMessage[]
+  refreshTokens       RefreshToken[]
+  otpCodes            OTPCode[]
+  paymentOrders       PaymentOrder[]
+  withdrawals         Withdrawal[]
 }
 
 model Agency {
@@ -306,7 +300,7 @@ model Call {
   id              String      @id @default(cuid())
   
   callerId        String
-  caller          User        @relation("CallInitiator", fields: [callerId], references: [id])
+  caller          User        @relation("CallCaller", fields: [callerId], references: [id])
   
   receiverId      String?
   receiver        User?       @relation("CallReceiver", fields: [receiverId], references: [id])
@@ -329,7 +323,6 @@ model Call {
   updatedAt       DateTime    @updatedAt
   
   // Relations
-  participants    CallParticipant[]
   gifts           Gift[]
   room            Room?              // Associated chat room
   
@@ -339,28 +332,11 @@ model Call {
   @@index([createdAt])
 }
 
-model CallParticipant {
-  id              String      @id @default(cuid())
-  
-  callId          String
-  call            Call        @relation(fields: [callId], references: [id], onDelete: Cascade)
-  
-  userId          String
-  user            User        @relation(fields: [userId], references: [id])
-  
-  joinedAt        DateTime    @default(now())
-  leftAt          DateTime?
-  
-  @@unique([callId, userId])
-  @@index([callId])
-  @@index([userId])
-}
-
 model Gift {
   id              String      @id @default(cuid())
   
   giverId         String
-  giver           User        @relation("GiftGiver", fields: [giverId], references: [id])
+  giver           User        @relation("GiftSender", fields: [giverId], references: [id])
   
   receiverId      String
   receiver        User        @relation("GiftReceiver", fields: [receiverId], references: [id])
@@ -515,32 +491,129 @@ model Room {
 }
 
 model Message {
-  id              String      @id @default(cuid())
-  
-  roomId          String
-  room            Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  
-  senderId        String
-  sender          User        @relation("MessageSender", fields: [senderId], references: [id])
-  
-  // Message content
-  content         String      // text content
-  type            String      @default("text") // text, image, gift, system
-  metadata        Json?       // gift details, image URLs, etc.
-  
-  // Ordering
-  sequenceId      Int         // Auto-increment per room for ordering
-  
-  // Read tracking
-  readBy          Json?       // Array of user IDs who read this message
-  
-  // Timestamps
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  
+  id         String   @id @default(cuid())
+  roomId     String
+  senderId   String
+  content    String   @db.Text
+  type       String   @default("text") // text, image, gift, system
+  metadata   Json?    // For storing additional data (gift details, image URLs, etc.)
+  sequenceId Int      // For ordering messages within a room
+  readBy     Json     @default("[]") // Array of user IDs who have read the message
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  room   Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender User @relation(fields: [senderId], references: [id])
+
+  @@unique([roomId, sequenceId]) // Ensure unique sequence per room
   @@index([roomId, sequenceId])
   @@index([senderId])
   @@index([createdAt])
-  @@unique([roomId, sequenceId]) // Guarantee ordering
 }
 
+enum VideoCallStatus {
+  SCHEDULED
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+enum VideoCallType {
+  ONE_ON_ONE
+  GROUP
+  PARTY
+}
+
+enum ParticipantRole {
+  HOST
+  CO_HOST
+  VIEWER
+  GUEST
+}
+
+enum ParticipantStatus {
+  INVITED
+  JOINED
+  LEFT
+  KICKED
+}
+
+// Video Call Room (SFU-based)
+model VideoCall {
+  id            String          @id @default(cuid())
+  zegoRoomId    String          @unique // ZegoCloud room ID
+  callType      VideoCallType   @default(ONE_ON_ONE)
+  status        VideoCallStatus @default(SCHEDULED)
+  hostId        String
+  title         String?
+  description   String?         @db.Text
+  scheduledAt   DateTime?
+  startedAt     DateTime?
+  endedAt       DateTime?
+  duration      Int?            // Duration in seconds
+  maxParticipants Int           @default(50)
+  isRecording   Boolean         @default(false)
+  recordingUrl  String?
+  metadata      Json?           // Additional settings (e.g., beauty filters, layouts)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  // Relations
+  host         User                      @relation(fields: [hostId], references: [id])
+  participants VideoCallParticipant[]
+  messages     CallMessage[]
+
+  @@index([hostId])
+  @@index([status])
+  @@index([startedAt])
+  @@index([callType])
+}
+
+// Video Call Participants
+model VideoCallParticipant {
+  id             String            @id @default(cuid())
+  videoCallId    String
+  userId         String
+  role           ParticipantRole   @default(VIEWER)
+  status         ParticipantStatus @default(INVITED)
+  displayName    String?
+  joinedAt       DateTime?
+  leftAt         DateTime?
+  duration       Int?              // Time spent in seconds
+  isMuted        Boolean           @default(false)
+  isVideoOff     Boolean           @default(false)
+  isHandRaised   Boolean           @default(false)
+  zegoStreamId   String?           // ZegoCloud stream ID
+  metadata       Json?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  // Relations
+  videoCall VideoCall @relation(fields: [videoCallId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@unique([videoCallId, userId])
+  @@index([videoCallId])
+  @@index([userId])
+  @@index([status])
+}
+
+// In-call messages/chat
+model CallMessage {
+  id          String   @id @default(cuid())
+  videoCallId String
+  senderId    String
+  content     String   @db.Text
+  type        String   @default("text") // text, gift, system
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  videoCall VideoCall @relation(fields: [videoCallId], references: [id], onDelete: Cascade)
+  sender    User      @relation(fields: [senderId], references: [id])
+
+  @@index([videoCallId])
+  @@index([senderId])
+  @@index([createdAt])
+}

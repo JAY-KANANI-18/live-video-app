@@ -120,33 +120,41 @@ export class WebSocketService {
   private async handleMessage(ws: AuthenticatedWebSocket, data: any) {
     try {
       const message: WebSocketMessage = JSON.parse(data.toString());
-      logger.info(`Message from ${ws.userId}: ${message.type}`);
-
       switch (message.type) {
         case 'joinRoom':
           await this.handleJoinRoom(ws, message.payload);
           break;
-
         case 'leaveRoom':
           await this.handleLeaveRoom(ws, message.payload);
           break;
-
         case 'sendMessage':
           await this.handleSendMessage(ws, message.payload);
           break;
-
         case 'typing':
-          await this.handleTyping(ws, message.payload);
+          this.handleTyping(ws, message.payload);
           break;
-
         case 'markRead':
           await this.handleMarkRead(ws, message.payload);
           break;
-
+        // Video call signaling
+        case 'callInvite':
+          await this.handleCallInvite(ws, message.payload);
+          break;
+        case 'callAccept':
+          await this.handleCallAccept(ws, message.payload);
+          break;
+        case 'callReject':
+          await this.handleCallReject(ws, message.payload);
+          break;
+        case 'callMediaUpdate':
+          await this.handleCallMediaUpdate(ws, message.payload);
+          break;
+        case 'callMessage':
+          await this.handleCallMessage(ws, message.payload);
+          break;
         case 'ping':
           this.send(ws, { type: 'pong', payload: {} });
           break;
-
         default:
           logger.warn(`Unknown message type: ${message.type}`);
       }
@@ -463,18 +471,191 @@ export class WebSocketService {
   }
 
   /**
-   * Cleanup on server shutdown
+   * VIDEO CALL SIGNALING HANDLERS
    */
-  async shutdown() {
+
+  /**
+   * Handle callInvite - Invite user to video call
+   */
+  private async handleCallInvite(ws: AuthenticatedWebSocket, payload: any) {
+    const { targetUserId, videoCallId, callType, title } = payload;
+
+    try {
+      // Send invitation to target user
+      this.sendToUser(targetUserId, {
+        type: 'callIncoming',
+        payload: {
+          videoCallId,
+          callType,
+          title,
+          fromUserId: ws.userId,
+          fromUserName: ws.user?.username || 'Unknown',
+          timestamp: new Date().toISOString(),
+        },
+      });
+
+      // Confirm invitation sent
+      this.send(ws, {
+        type: 'callInviteSent',
+        payload: { targetUserId, videoCallId },
+      });
+
+      logger.info(`User ${ws.userId} invited ${targetUserId} to call ${videoCallId}`);
+    } catch (error: any) {
+      logger.error('Error sending call invite:', error);
+      this.send(ws, {
+        type: 'error',
+        payload: { message: 'Failed to send invitation' },
+      });
+    }
+  }
+
+  /**
+   * Handle callAccept - Accept call invitation
+   */
+  private async handleCallAccept(ws: AuthenticatedWebSocket, payload: any) {
+    const { videoCallId, fromUserId } = payload;
+
+    try {
+      // Notify caller that call was accepted
+      this.sendToUser(fromUserId, {
+        type: 'callAccepted',
+        payload: {
+          videoCallId,
+          acceptedBy: ws.userId,
+          timestamp: new Date().toISOString(),
+        },
+      });
+
+      logger.info(`User ${ws.userId} accepted call ${videoCallId}`);
+    } catch (error: any) {
+      logger.error('Error handling call accept:', error);
+    }
+  }
+
+  /**
+   * Handle callReject - Reject call invitation
+   */
+  private async handleCallReject(ws: AuthenticatedWebSocket, payload: any) {
+    const { videoCallId, fromUserId, reason } = payload;
+
+    try {
+      // Notify caller that call was rejected
+      this.sendToUser(fromUserId, {
+        type: 'callRejected',
+        payload: {
+          videoCallId,
+          rejectedBy: ws.userId,
+          reason,
+          timestamp: new Date().toISOString(),
+        },
+      });
+
+      logger.info(`User ${ws.userId} rejected call ${videoCallId}`);
+    } catch (error: any) {
+      logger.error('Error handling call reject:', error);
+    }
+  }
+
+  /**
+   * Handle callMediaUpdate - Participant media state changed
+   */
+  private async handleCallMediaUpdate(ws: AuthenticatedWebSocket, payload: any) {
+    const { videoCallId, isMuted, isVideoOff, isHandRaised } = payload;
+
+    try {
+      // Broadcast media update to all call participants
+      this.broadcastToRoom(videoCallId, 'mediaStateChanged', {
+        userId: ws.userId,
+        isMuted,
+        isVideoOff,
+        isHandRaised,
+        timestamp: new Date().toISOString(),
+      }, ws.userId);
+
+      logger.info(`User ${ws.userId} updated media state in call ${videoCallId}`);
+    } catch (error: any) {
+      logger.error('Error handling media update:', error);
+    }
+  }
+
+  /**
+   * Handle callMessage - Send message in call
+   */
+  private async handleCallMessage(ws: AuthenticatedWebSocket, payload: any) {
+    const { videoCallId, content, type = 'text' } = payload;
+
+    try {
+      // Broadcast message to all call participants
+      this.broadcastToRoom(videoCallId, 'callMessage', {
+        senderId: ws.userId,
+        senderName: ws.user?.username || 'Unknown',
+        content,
+        type,
+        timestamp: new Date().toISOString(),
+      });
+
+      logger.info(`User ${ws.userId} sent message in call ${videoCallId}`);
+    } catch (error: any) {
+      logger.error('Error handling call message:', error);
+    }
+  }
+
+  /**
+   * Notify call participants when someone joins
+   */
+  notifyParticipantJoined(videoCallId: string, participant: any) {
+    this.broadcastToRoom(videoCallId, 'participantJoined', {
+      participant,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  /**
+   * Notify call participants when someone leaves
+   */
+  notifyParticipantLeft(videoCallId: string, userId: string, duration: number) {
+    this.broadcastToRoom(videoCallId, 'participantLeft', {
+      userId,
+      duration,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  /**
+   * Notify participants when call ends
+   */
+  notifyCallEnded(videoCallId: string, reason: string = 'Host ended the call') {
+    this.broadcastToRoom(videoCallId, 'callEnded', {
+      reason,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  /**
+   * Send message to specific user (all their connections)
+   */
+  private sendToUser(userId: string, message: WebSocketMessage) {
+    const userConnections = this.clients.get(userId);
+    if (userConnections) {
+      userConnections.forEach((client) => {
+        if (client.readyState === WebSocket.OPEN) {
+          this.send(client, message);
+        }
+      });
+    }
+  }
+
+  /**
+   * Cleanup on service shutdown
+   */
+  cleanup() {
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
     }
-
-    if (this.wss) {
-      this.wss.close();
-    }
-
-    await this.redisSub.unsubscribe(REDIS_CHANNEL);
+    this.wss?.close();
+    this.redisSub.disconnect();
+    this.redisPub.disconnect();
   }
 }
 
